@@ -2,6 +2,8 @@
 
 Run the script on an iPad and control it live from a phone or laptop. The controller shows a preview of exactly what the iPad shows.
 
+**Open it:** https://teleprompter.onesectolive.com/ (iPad: `/prompter.html`, phone: `/controller.html`)
+
 It works in two ways, with the same pages:
 
 | Mode | When to use | What's needed |
@@ -11,7 +13,7 @@ It works in two ways, with the same pages:
 
 ## Peer-to-peer (no server)
 
-1. On the iPad, open the **Prompter** page from the GitHub Pages site (the link is on the repo's main page). It shows a **room code** and a QR code.
+1. On the iPad, open the **Prompter** page (https://teleprompter.onesectolive.com/prompter.html). It shows a **room code** and a QR code.
 2. On your phone, scan the QR code, or open the **Controller** page and type the room code.
 3. Done. Commands now go directly between the two devices over Wi-Fi or a hotspot.
 
