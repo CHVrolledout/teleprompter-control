@@ -97,12 +97,13 @@
   </div>
   <button class="go" id="startBtn" type="button">Tap here to start</button>
   <small>Goes full screen. Double-tap the prompter any time to see this screen again.<br>
-    Tip: Share → Add to Home Screen gives a true full-screen prompter. Set Settings → Display → Auto-Lock to “Never”.</small>
+    The screen stays on while the prompter runs, until you leave full screen.<br>Tip: Share → Add to Home Screen gives a true full-screen prompter.</small>
 </div>
 
 <script type="module">
 import { renderScript, applyTextStyle, measure, yToAnchor, anchorToY, linePx, targetVelocity, textOffset, colorsFor } from './shared.js?v=6';
 import { connect, normalizeRoom } from './transport.js?v=6';
+import { createWakeKeeper } from './wake.js?v=7';
 
 const textEl = document.getElementById('text');
 const flip = document.getElementById('flip');
@@ -286,17 +287,26 @@ async function showRoom(room) {
   } catch {}
 }
 
-// Start overlay: a user gesture is needed for full screen (and wake lock where supported).
-async function keepAwake() {
-  try { await navigator.wakeLock?.request('screen'); } catch {}
-}
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
+// Start: full screen + keep the screen on (both need a tap). The screen stays on until
+// the prompter leaves full screen; then the start screen comes back so one tap resumes.
+const wake = createWakeKeeper();
+const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+let wentFullscreen = false;
 document.getElementById('startBtn').addEventListener('click', async () => {
+  wake.enable();                       // first, while we're still inside the tap
   startEl.classList.add('hidden');
   const de = document.documentElement;
   try { await (de.requestFullscreen?.() || de.webkitRequestFullscreen?.()); } catch {}
-  keepAwake();
+  wentFullscreen = !!fsElement();
 });
+for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) {
+  document.addEventListener(ev, () => {
+    if (fsElement() || !wentFullscreen) return;
+    wentFullscreen = false;
+    wake.disable();
+    startEl.classList.remove('hidden');
+  });
+}
 // Double-tap the prompter to bring the room code back.
 let lastTap = 0;
 document.getElementById('flip').addEventListener('pointerup', () => {

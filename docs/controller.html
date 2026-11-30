@@ -246,6 +246,7 @@
 <script type="module">
 import { renderScript, applyTextStyle, measure, yToAnchor, anchorToY, linePx, targetVelocity, textOffset, SPEED_K, colorsFor } from './shared.js?v=6';
 import { connect, detectMode, normalizeRoom, rememberRoom, lastRoom } from './transport.js?v=6';
+import { createWakeKeeper } from './wake.js?v=7';
 
 let link = null;
 let linkOk = false, linkText = 'Connecting…';
@@ -525,6 +526,11 @@ addEventListener('keydown', (e) => {
   }
   e.preventDefault();
 });
+
+/* ---------- Keep the phone's screen on while it's being used as the controller ---------- */
+// Browsers only allow this after a tap, so (re)arm it on every tap — cheap when already on.
+const wake = createWakeKeeper();
+for (const ev of ['pointerup', 'touchend', 'keydown']) addEventListener(ev, () => wake.enable(), { capture: true, passive: true });
 
 /* ---------- Connect ---------- */
 const on = {

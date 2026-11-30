@@ -49,7 +49,7 @@ Then open the printed `http://<your-ip>:3000/prompter` on the iPad and `/control
 ## iPad tips
 
 - Use Share → **Add to Home Screen** and open the prompter from there for true full screen.
-- Set Settings → Display & Brightness → **Auto-Lock → Never**.
+- The screen stays on by itself while the prompter runs (from "Tap here to start" until you leave full screen). The controller phone also stays awake while it's open. No need to change Auto-Lock.
 - Double-tap the prompter to bring the room code back.
 
 ## Controller
