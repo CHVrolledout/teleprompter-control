@@ -245,7 +245,7 @@
 
 <script type="module">
 import { renderScript, applyTextStyle, measure, yToAnchor, anchorToY, linePx, targetVelocity, textOffset, SPEED_K, colorsFor, renderScriptLines, lineBreaksFit } from './shared.js?v=7';
-import { connect, detectMode, normalizeRoom, rememberRoom, lastRoom } from './transport.js?v=9';
+import { connect, detectMode, normalizeRoom, rememberRoom, lastRoom } from './transport.js?v=10';
 import { createWakeKeeper } from './wake.js?v=7';
 
 let link = null;
@@ -302,15 +302,21 @@ const handlers = {};
 // Lay the preview text out with the iPad's own line breaks when we have a matching
 // measurement, so every line holds the same words as on the iPad.
 let renderedAs = null;
+let ipadLines = null;      // the iPad's line breaks (sent only when they change)
 function renderPreview(force) {
   if (serverScript === null) return false;
-  const fit = !!S && lineBreaksFit(S.lines, S, serverScript);
-  const as = fit ? JSON.stringify(S.lines) : 'natural';
+  const fit = !!S && lineBreaksFit(ipadLines, S, serverScript);
+  const as = fit ? ipadLines : null;
   if (!force && as === renderedAs) return false;
   renderedAs = as;
-  renderScriptLines(ptext, serverScript, fit ? S.lines : null);
+  renderScriptLines(ptext, serverScript, as);
   return true;
 }
+
+handlers.lines = ({ lines }) => {
+  ipadLines = lines;
+  if (S && renderPreview()) { const a = yToAnchor(m, y); m = measure(ptext); y = anchorToY(m, a); pending = 0; }
+};
 
 handlers.script = ({ script }) => {
   serverScript = script;

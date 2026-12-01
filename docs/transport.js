@@ -11,7 +11,7 @@
 // Both modes deliver messages to `on.message(event, data)` where event is
 // 'script' | 'state' | 'pos' | 'cmd', and report link changes to `on.status(text, ok)`.
 
-import { createHub } from './hub.js?v=8';
+import { createHub } from './hub.js?v=9';
 import { openRelay } from './relay.js?v=6';
 
 const PEERJS_URL = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
@@ -168,6 +168,7 @@ async function p2pHost(on) {
       conns.add(conn);
       conn.on('open', () => {
         conn.send({ ev: 'script', data: { script: hub.state.script } });
+        conn.send({ ev: 'lines', data: { lines: hub.state.lines ?? null } });
         hub.changed();
         report();
       });
@@ -204,7 +205,10 @@ async function p2pHost(on) {
     const wasCounted = known && !known.direct;
     relayCtls.set(m.id, { last: Date.now(), direct: !!m.direct, as: m.as || known?.as || 'controller' });
     if (m.kind === 'hello') {
-      if (!m.direct && (!known || m.want)) relay?.send({ ev: 'script', data: { script: hub.state.script } });
+      if (!m.direct && (!known || m.want)) {
+        relay?.send({ ev: 'script', data: { script: hub.state.script } });
+        relay?.send({ ev: 'lines', data: { lines: hub.state.lines ?? null } });
+      }
       if (wasCounted !== !m.direct) { hub.changed(); report(); }
       else if (!m.direct) relay?.send({ ev: 'state', data: hub.publicState() });
     }

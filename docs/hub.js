@@ -66,7 +66,7 @@ export function createHub({ initial = {}, emit, counts, save = () => {} }) {
   };
 
   const publicState = () => {
-    const { script, ...rest } = state;
+    const { script, lines, ...rest } = state;  // both go in their own, rarer messages
     return { ...rest, ...counts() };
   };
   const changed = () => emit('state', publicState());
@@ -125,7 +125,8 @@ export function createHub({ initial = {}, emit, counts, save = () => {} }) {
     // The main iPad's exact line breaks, so the controller preview wraps identically.
     if (p.lines !== undefined && (p.lines === null || typeof p.lines === 'object')) {
       const sig = JSON.stringify(p.lines);
-      if (sig.length < 400000 && sig !== linesSig) { linesSig = sig; state.lines = p.lines; changed(); }
+      // Sent only when the breaks change (new script, font, spacing or screen size) — never while scrolling.
+      if (sig.length < 400000 && sig !== linesSig) { linesSig = sig; state.lines = p.lines; emit('lines', { lines: p.lines }, 'controller'); }
     }
     emit('pos', { anchor: state.anchor });
     saveSoon();

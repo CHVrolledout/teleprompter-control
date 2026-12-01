@@ -88,6 +88,7 @@ const server = http.createServer(async (req, res) => {
     const client = { res, role, id };
     clients.add(client);
     send(res, 'script', { script: hub.state.script });
+    if (role === 'controller') send(res, 'lines', { lines: hub.state.lines ?? null });
     electLead();
     hub.changed();
     const ping = setInterval(() => res.write(': ping\n\n'), 15000);
