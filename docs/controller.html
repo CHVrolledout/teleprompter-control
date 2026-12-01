@@ -238,7 +238,7 @@
     <div class="card keys control-only">
       <h2>Keyboard</h2>
       <kbd>Space</kbd> play/pause · <kbd>↑</kbd><kbd>↓</kbd> nudge a line (<kbd>Shift</kbd> = 3) ·
-      <kbd>←</kbd><kbd>→</kbd> speed · <kbd>-</kbd><kbd>=</kbd> font size · <kbd>Home</kbd> top
+      <kbd>,</kbd><kbd>.</kbd> or <kbd>←</kbd><kbd>→</kbd> slower/faster · <kbd>-</kbd><kbd>=</kbd> font size · <kbd>Home</kbd> top
     </div>
   </div>
 </div>
@@ -517,8 +517,8 @@ addEventListener('keydown', (e) => {
     case ' ': playBtn.click(); break;
     case 'ArrowDown': nudgeLines(n); break;
     case 'ArrowUp': nudgeLines(-n); break;
-    case 'ArrowRight': bumpKey('speed', 1); break;
-    case 'ArrowLeft': bumpKey('speed', -1); break;
+    case 'ArrowRight': case '.': case '>': bumpKey('speed', 1); break;
+    case 'ArrowLeft': case ',': case '<': bumpKey('speed', -1); break;
     case '=': case '+': bumpKey('fontSize', 1); break;
     case '-': case '_': bumpKey('fontSize', -1); break;
     case 'Home': $('#top').click(); break;
