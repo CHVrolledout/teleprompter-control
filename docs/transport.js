@@ -95,6 +95,30 @@ function keepRelay(room, side, onMessage, onChange, onReady) {
   attempt();
 }
 
+// PeerJS's JSON mode silently refuses any message over about 16 KB, which drops long
+// scripts (and their line breaks). Big messages go over the direct link in small pieces.
+const PART = 2500;  // characters; worst case stays well under the limit after escaping
+let partSeq = 0;
+function sendDirect(conn, msg) {
+  const s = JSON.stringify(msg);
+  if (s.length <= PART) { conn.send(msg); return; }
+  const id = ++partSeq, n = Math.ceil(s.length / PART);
+  for (let i = 0; i < n; i++) conn.send({ part: id, i, n, s: s.slice(i * PART, (i + 1) * PART) });
+}
+// Per connection: returns the whole message, or null while pieces are still arriving.
+function partJoiner() {
+  const bufs = new Map();
+  return (m) => {
+    if (!m || m.part === undefined) return m;
+    if (!bufs.has(m.part)) bufs.set(m.part, []);
+    const b = bufs.get(m.part);
+    b[m.i] = m.s;
+    if (b.filter(() => true).length < m.n) return null;
+    bufs.delete(m.part);
+    try { return JSON.parse(b.join('')); } catch { return null; }
+  };
+}
+
 // The iPad: hosts the hub and accepts controllers over both paths.
 async function p2pHost(on) {
   let room = normalizeRoom(store.get(ROOM_KEY));
@@ -122,7 +146,7 @@ async function p2pHost(on) {
     emit: (event, data, role) => {
       if (role !== 'controller') on.message(event, data);
       if (role === 'prompter') return;
-      for (const c of openConns()) c.send({ ev: event, data });
+      for (const c of openConns()) sendDirect(c, { ev: event, data });
       if (relay && relayOnly()) {
         if (event === 'pos' && !data.seek) {             // relay: ~6 position updates/sec is plenty
           const now = Date.now();
@@ -160,12 +184,13 @@ async function p2pHost(on) {
     peer.on('connection', (conn) => {
       conns.add(conn);
       conn.on('open', () => {
-        conn.send({ ev: 'script', data: { script: hub.state.script } });
-        conn.send({ ev: 'lines', data: { lines: hub.state.lines ?? null } });
+        sendDirect(conn, { ev: 'script', data: { script: hub.state.script } });
+        sendDirect(conn, { ev: 'lines', data: { lines: hub.state.lines ?? null } });
         hub.changed();
         report();
       });
-      conn.on('data', (msg) => { if (msg && msg.kind === 'cmd') hub.command(msg.body); });
+      const join = partJoiner();
+      conn.on('data', (raw) => { const msg = join(raw); if (msg && msg.kind === 'cmd') hub.command(msg.body); });
       const drop = () => { if (conns.delete(conn)) { hub.changed(); report(); } };
       conn.on('close', drop);
       conn.on('error', drop);
@@ -272,13 +297,16 @@ async function p2pClient(room, on) {
     const c = peer.connect(PEER_PREFIX + room, { reliable: true, serialization: 'json', metadata: { as } });
     conn = c;
     directHeard = false;
+    const join = partJoiner();
     c.on('open', () => {
       // The iPad sends the script as soon as the link opens. Silence means a dead copy: drop it.
       setTimeout(() => { if (conn === c && !directHeard) try { c.close(); } catch {} }, 5000);
     });
-    c.on('data', (m) => {
-      if (conn !== c || !m || !m.ev) return;
+    c.on('data', (raw) => {
+      if (conn !== c || !raw) return;
       if (!directHeard) { directHeard = true; problem = ''; report(); hello(); }
+      const m = join(raw);
+      if (!m || !m.ev) return;
       on.message(m.ev, m.data);
     });
     const lost = () => {
@@ -315,7 +343,7 @@ async function p2pClient(room, on) {
     mode: 'p2p',
     room,
     command: (body) => {
-      if (direct()) conn.send({ kind: 'cmd', body });
+      if (direct()) sendDirect(conn, { kind: 'cmd', body });
       else relay?.send({ kind: 'cmd', id: relay.id, as, body });
     },
     position: () => {},

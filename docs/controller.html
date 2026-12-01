@@ -256,7 +256,7 @@
 
 <script type="module">
 import { renderScript, applyTextStyle, measure, yToAnchor, anchorToY, linePx, targetVelocity, textOffset, SPEED_K, colorsFor, renderScriptLines, lineBreaksFit } from './shared.js?v=7';
-import { connect, detectMode, normalizeRoom, rememberRoom, lastRoom } from './transport.js?v=11';
+import { connect, detectMode, normalizeRoom, rememberRoom, lastRoom } from './transport.js?v=12';
 import { createWakeKeeper } from './wake.js?v=7';
 
 let link = null;
@@ -611,9 +611,16 @@ function updateScriptStatus() {
   scriptStatus.textContent = dirty ? 'Unsent changes' : 'On iPad ✓';
 }
 scriptBox.addEventListener('input', updateScriptStatus);
+let sendTimer = null;
 $('#sendScript').addEventListener('click', () => {
+  if (scriptBox.value === serverScript) return updateScriptStatus();   // already on the iPad
   cmd({ type: 'set', patch: { script: scriptBox.value } });
   scriptStatus.textContent = 'Sending…';
+  clearTimeout(sendTimer);
+  // The iPad echoes the script back when it has it; if it doesn't, say so instead of waiting forever.
+  sendTimer = setTimeout(() => {
+    if (scriptBox.value !== serverScript) scriptStatus.textContent = 'Not received by the iPad yet — check it is connected, then press Send again';
+  }, 8000);
 });
 $('#file').addEventListener('change', async (e) => {
   const f = e.target.files[0];
