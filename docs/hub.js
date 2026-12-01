@@ -122,7 +122,7 @@ export function createHub({ initial = {}, emit, counts, save = () => {} }) {
       state.viewport = { w: Math.round(p.vw), h: Math.round(p.vh) };
       changed();
     }
-    // The main iPad's exact line breaks, so the controller preview wraps identically.
+    // The iPad's exact line breaks, so the controller preview wraps identically.
     if (p.lines !== undefined && (p.lines === null || typeof p.lines === 'object')) {
       const sig = JSON.stringify(p.lines);
       // Sent only when the breaks change (new script, font, spacing or screen size) — never while scrolling.

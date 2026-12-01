@@ -79,6 +79,12 @@
     background: rgba(0,0,0,.6); color: #fff; font-weight: 600; text-align: center; padding: 16px; pointer-events: none; }
   #pv.no-ipad #offline { display: flex; }
 
+  #findRow { display: flex; gap: 6px; margin-top: 10px; align-items: center; }
+  #find { flex: 1; min-width: 0; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px 12px; font: 15px -apple-system, system-ui, sans-serif; }
+  #findRow .step { width: 44px; flex: none; }
+  #findCount { min-width: 58px; text-align: center; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  ::highlight(find) { background: #ffcc00; color: #1a1400; }
   #progRow { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 13px; color: var(--muted); }
   #prog { flex: 1; height: 22px; display: flex; align-items: center; cursor: pointer; touch-action: none; }
   #prog > div { height: 6px; width: 100%; background: var(--panel2); border-radius: 99px; overflow: hidden; }
@@ -172,6 +178,12 @@
         <button class="btn" data-nudge="3" title="Forward 3 lines">⇊</button>
         <button class="btn" id="play">▶ Play</button>
       </div>
+      <form id="findRow" autocomplete="off">
+        <input id="find" type="search" placeholder="Search the script — Enter jumps there" enterkeyhint="search" spellcheck="false">
+        <span id="findCount"></span>
+        <button class="step" type="button" id="findPrev" title="Previous match (Shift+Enter)">↑</button>
+        <button class="step" type="submit" id="findNext" title="Next match (Enter)">↓</button>
+      </form>
     </div>
   </div>
 
@@ -199,7 +211,6 @@
         <button class="chip" data-toggle="showMarker" aria-pressed="true">Eye-line arrows</button>
         <button class="chip" id="align" aria-pressed="false">Center text</button>
       </div>
-      <p class="hint" id="mirrorHint" hidden>Mirror and Flip apply to the main iPad. A second iPad follows them unless it's set to its own mirror on its start screen.</p>
     </div>
 
     <div class="card control-only">
@@ -238,14 +249,14 @@
     <div class="card keys control-only">
       <h2>Keyboard</h2>
       <kbd>Space</kbd> play/pause · <kbd>↑</kbd><kbd>↓</kbd> nudge a line (<kbd>Shift</kbd> = 3) ·
-      <kbd>,</kbd><kbd>.</kbd> or <kbd>←</kbd><kbd>→</kbd> slower/faster · <kbd>-</kbd><kbd>=</kbd> font size · <kbd>Home</kbd> top
+      <kbd>,</kbd><kbd>.</kbd> or <kbd>←</kbd><kbd>→</kbd> slower/faster · <kbd>-</kbd><kbd>=</kbd> font size · <kbd>Home</kbd> top · <kbd>/</kbd> search
     </div>
   </div>
 </div>
 
 <script type="module">
 import { renderScript, applyTextStyle, measure, yToAnchor, anchorToY, linePx, targetVelocity, textOffset, SPEED_K, colorsFor, renderScriptLines, lineBreaksFit } from './shared.js?v=7';
-import { connect, detectMode, normalizeRoom, rememberRoom, lastRoom } from './transport.js?v=10';
+import { connect, detectMode, normalizeRoom, rememberRoom, lastRoom } from './transport.js?v=11';
 import { createWakeKeeper } from './wake.js?v=7';
 
 let link = null;
@@ -320,6 +331,7 @@ handlers.lines = ({ lines }) => {
 
 handlers.script = ({ script }) => {
   serverScript = script;
+  hitsFor = '\0';
   const a = yToAnchor(m, y);
   renderPreview(true);
   m = measure(ptext);
@@ -345,7 +357,7 @@ handlers.state = (incoming) => {
 function updatePill() {
   const online = linkOk && !!S && S.prompters > 0;
   const route = linkText.includes('(via internet)') ? ' · via internet' : linkText.includes('(direct)') ? ' · direct' : '';
-  const pads = S && S.prompters > 1 ? `${S.prompters} iPads connected` : 'iPad connected';
+  const pads = 'iPad connected';
   ipadPill.textContent = online ? pads + route : linkOk ? 'iPad offline' : linkText;
   ipadPill.title = linkText;
   ipadPill.classList.toggle('ok', online);
@@ -437,6 +449,88 @@ prog.addEventListener('pointerdown', (e) => { seeking = true; prog.setPointerCap
 prog.addEventListener('pointermove', (e) => { if (seeking) seekAt(e); });
 prog.addEventListener('pointerup', () => (seeking = false));
 
+/* ---------- Search: jump the iPad to a line ---------- */
+const findBox = $('#find'), findCount = $('#findCount');
+let hits = [], hitAt = -1, hitsFor = '';
+function findHits() {
+  const q = findBox.value.trim().replace(/\s+/g, ' ').toLowerCase();
+  if (q === hitsFor) return;
+  hitsFor = q; hits = []; hitAt = -1;
+  if (!q || serverScript === null) return;
+  String(serverScript).split(/\r?\n/).forEach((line, p) => {
+    const t = line.replace(/\s/g, ' ').toLowerCase();
+    for (let i = t.indexOf(q); i !== -1 && hits.length < 1000; i = t.indexOf(q, i + 1)) hits.push({ p, o: i, len: q.length });
+  });
+}
+// Text node + offset in the preview for character o of paragraph p.
+function domPos(p, o) {
+  const el = ptext.children[p];
+  if (!el) return null;
+  const starts = renderedAs?.b[p];
+  if (!starts) return el.firstChild ? [el.firstChild, Math.min(o, el.firstChild.length)] : null;
+  let j = 0;
+  while (j < starts.length && starts[j] <= o) j++;
+  const node = el.children[j]?.firstChild;
+  return node ? [node, Math.min(o - (j ? starts[j - 1] : 0), node.length)] : null;
+}
+// Reading position that puts the middle of the match's line on the eye line.
+function hitAnchor({ p, o }) {
+  const el = ptext.children[p];
+  if (!el) return p;
+  const starts = renderedAs?.b[p];
+  let line, n;
+  if (starts) {                                      // the iPad's own line breaks: exact
+    n = starts.length + 1;
+    line = starts.filter((x) => x <= o).length;
+  } else {                                           // before they arrive: measure the preview
+    n = Math.max(1, Math.round(el.offsetHeight / linePx(S)));
+    const pos = domPos(p, o), r = document.createRange();
+    let frac = 0;
+    if (pos) {
+      r.setStart(pos[0], pos[1]); r.setEnd(pos[0], Math.min(pos[1] + 1, pos[0].length));
+      const box = el.getBoundingClientRect(), rc = r.getClientRects()[0];
+      if (rc && box.height) frac = Math.abs(rc.top + rc.height / 2 - box.top) / box.height;
+    }
+    line = Math.min(n - 1, Math.floor(frac * n));
+  }
+  return p + (line + 0.5) / n;
+}
+function showHit() {
+  if (window.CSS?.highlights) CSS.highlights.delete('find');
+  findCount.textContent = !hitsFor ? '' : hits.length ? `${hitAt + 1} of ${hits.length}` : 'No match';
+  findBox.style.borderColor = hitsFor && !hits.length ? '#d9534f' : '';
+  const h = hits[hitAt];
+  if (!h || !S) return;
+  const a = hitAnchor(h);
+  y = anchorToY(m, a); pending = 0;
+  holdUntil = performance.now() + 700;
+  cmd({ type: 'seek', anchor: a });
+  const from = domPos(h.p, h.o), to = domPos(h.p, h.o + h.len);
+  if (from && to && window.CSS?.highlights && window.Highlight) {
+    const r = document.createRange();
+    try { r.setStart(...from); r.setEnd(...to); CSS.highlights.set('find', new Highlight(r)); } catch {}
+  }
+}
+function findStep(dir) {
+  findHits();
+  if (!hits.length) return showHit();
+  // First jump goes to the first match below the current position (or above, going back).
+  if (hitAt < 0) {
+    const cur = yToAnchor(m, y);
+    hitAt = dir > 0 ? hits.findIndex((h) => hitAnchor(h) > cur + 0.001) : hits.findLastIndex((h) => hitAnchor(h) < cur - 0.001);
+    if (hitAt < 0) hitAt = dir > 0 ? 0 : hits.length - 1;
+  } else hitAt = (hitAt + dir + hits.length) % hits.length;
+  showHit();
+}
+$('#findRow').addEventListener('submit', (e) => { e.preventDefault(); findStep(1); });
+$('#findPrev').addEventListener('click', () => findStep(-1));
+findBox.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); findStep(-1); }
+  if (e.key === 'Escape') { findBox.value = ''; findHits(); showHit(); findBox.blur(); }
+});
+findBox.addEventListener('input', () => { findHits(); findCount.textContent = !hitsFor ? '' : hits.length ? `${hits.length} found` : 'No match';
+  findBox.style.borderColor = hitsFor && !hits.length ? '#d9534f' : ''; if (window.CSS?.highlights) CSS.highlights.delete('find'); });
+
 /* ---------- Settings ---------- */
 const patchQueue = {};
 let patchTimer = null;
@@ -481,7 +575,6 @@ function syncControls() {
   }
   document.querySelectorAll('[data-toggle]').forEach((b) => b.setAttribute('aria-pressed', !!S[b.dataset.toggle]));
   $('#align').setAttribute('aria-pressed', S.align === 'center');
-  $('#mirrorHint').hidden = !(S.prompters > 1);
   syncColors();
 }
 
@@ -543,6 +636,7 @@ addEventListener('keydown', (e) => {
     case '=': case '+': bumpKey('fontSize', 1); break;
     case '-': case '_': bumpKey('fontSize', -1); break;
     case 'Home': $('#top').click(); break;
+    case '/': findBox.focus(); findBox.select(); break;
     default: return;
   }
   e.preventDefault();

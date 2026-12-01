@@ -11,7 +11,7 @@
 // Both modes deliver messages to `on.message(event, data)` where event is
 // 'script' | 'state' | 'pos' | 'cmd', and report link changes to `on.status(text, ok)`.
 
-import { createHub } from './hub.js?v=9';
+import { createHub } from './hub.js?v=10';
 import { openRelay } from './relay.js?v=6';
 
 const PEERJS_URL = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
@@ -95,7 +95,7 @@ function keepRelay(room, side, onMessage, onChange, onReady) {
   attempt();
 }
 
-// The main iPad: hosts the hub and accepts controllers and second-screen iPads over both paths.
+// The iPad: hosts the hub and accepts controllers over both paths.
 async function p2pHost(on) {
   let room = normalizeRoom(store.get(ROOM_KEY));
   if (room.length < 4) { room = makeRoom(); store.set(ROOM_KEY, room); }
@@ -111,16 +111,13 @@ async function p2pHost(on) {
   const openConns = () => [...conns].filter((c) => c.open);
   const relayPeers = () => [...relayCtls.values()].filter((c) => !c.direct);
   const relayOnly = () => relayPeers().length;
-  // Who's connected: second-screen iPads ("prompter") vs controllers.
-  const tally = () => {
-    const kinds = [...openConns().map((c) => c.metadata?.as), ...relayPeers().map((c) => c.as)];
-    const screens = kinds.filter((k) => k === 'prompter').length;
-    return { screens, controllers: kinds.length - screens };
-  };
+  // Controllers connected (old second-screen iPads, if any, aren't counted or followed).
+  const controllers = () =>
+    [...openConns().map((c) => c.metadata?.as), ...relayPeers().map((c) => c.as)].filter((k) => k !== 'prompter').length;
 
   const hub = createHub({
     initial,
-    counts: () => { const t = tally(); return { prompters: 1 + t.screens, controllers: t.controllers }; },
+    counts: () => ({ prompters: 1, controllers: controllers() }),
     save: (s) => store.set(STATE_KEY, JSON.stringify(s)),
     emit: (event, data, role) => {
       if (role !== 'controller') on.message(event, data);
@@ -138,7 +135,6 @@ async function p2pHost(on) {
   });
 
   // Show the script immediately, even before any network.
-  on.message('role', { lead: true });
   on.message('script', { script: hub.state.script });
   on.message('state', hub.publicState());
 
@@ -146,13 +142,10 @@ async function p2pHost(on) {
   let idTaken = false;
   const report = () => {
     const d = openConns().length, r = relayOnly();
-    const { screens, controllers } = tally();
-    if (d + r) {
+    const n = controllers();
+    if (n) {
       const how = r && !d ? 'via internet' : d && !r ? 'direct' : 'direct + internet';
-      const parts = [];
-      if (controllers) parts.push(`${controllers} controller${controllers > 1 ? 's' : ''}`);
-      if (screens) parts.push(`${screens} more iPad${screens > 1 ? 's' : ''}`);
-      on.status(`Room ${room} · ${parts.join(' + ')} connected (${how})`, true);
+      on.status(`Room ${room} · ${n} controller${n > 1 ? 's' : ''} connected (${how})`, true);
     } else {
       on.status(`Room ${room} · ${signal}`, false);
     }
@@ -231,10 +224,10 @@ async function p2pHost(on) {
   };
 }
 
-// A controller, or a second-screen iPad (as = 'prompter'): connects to the main iPad's room.
-async function p2pClient(room, on, as = 'controller') {
-  if (as === 'prompter') on.message('role', { lead: false });
-  const label = as === 'prompter' ? 'Following room' : 'Connected · room';
+// A controller: connects to the iPad's room.
+async function p2pClient(room, on) {
+  const as = 'controller';
+  const label = 'Connected · room';
   let peer = null;
   let conn = null;
   let dialedAt = 0;
@@ -331,14 +324,13 @@ async function p2pClient(room, on, as = 'controller') {
 
 /**
  * role: 'prompter' | 'controller'
- * opts.room: room code to join (controller, or a prompter joining as a second screen)
+ * opts.room: room code to join (controller only; the iPad always hosts its own room)
  */
 export async function connect(role, on, opts = {}) {
   const mode = opts.mode || (await detectMode());
   if (mode === 'server') return serverTransport(role, on);
-  const room = normalizeRoom(opts.room);
-  if (role === 'prompter' && room.length < 4) return p2pHost(on);
-  return p2pClient(room, on, role);
+  if (role === 'prompter') return p2pHost(on);
+  return p2pClient(normalizeRoom(opts.room), on);
 }
 
 export const rememberRoom = (room) => store.set('tp-last-room', room);

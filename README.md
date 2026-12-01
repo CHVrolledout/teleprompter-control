@@ -27,17 +27,6 @@ Good to know:
 - Reconnecting needs internet again for the handshake.
 - Some office or guest Wi-Fi networks block devices from talking to each other. Use a phone hotspot or a normal router instead.
 
-## Two iPads with the same script
-
-1. Open the **Prompter** on the main iPad as usual. It shows the room code.
-2. On the second iPad, open the **Prompter**, tap **Join another iPad as a second screen**, and enter the same code.
-
-The second iPad shows the same script, settings and play/pause, and stays on the same words as the main iPad, even if the screens are different sizes. The controller shows "2 iPads connected".
-
-- **Mirror per iPad:** by default the second iPad copies the main iPad's Mirror/Flip. On its start screen (double-tap to open it), untick "Use the main iPad's mirror setting" to give it its own. It's saved on that iPad.
-- The main iPad does the scrolling. The second one follows it, so if the main iPad disconnects, the second one stops moving until it's back.
-- In local server mode there's no code to enter: the first iPad to connect becomes the main one, and if it leaves, the next one takes over.
-
 ## Local server (offline backup)
 
 You need Node.js. There's nothing to install.
@@ -64,7 +53,8 @@ Then open the printed `http://<your-ip>:3000/prompter` on the iPad and `/control
 - **Mirror / Flip**: for beam-splitter glass rigs.
 - **Colours**: presets, or pick any background. The text colour is chosen automatically for contrast. If you pick a text colour yourself, it is adjusted just enough to stay readable (at least 7:1 contrast).
 - **Script**: paste the text or open a `.txt` file, then press **Send to iPad**.
-- **Keyboard** (laptop): Space = play/pause, ↑/↓ = nudge (Shift = 3 lines), , / . (or ←/→) = slower / faster, − / = = font, Home = back to top.
+- **Keyboard** (laptop): Space = play/pause, ↑/↓ = nudge (Shift = 3 lines), , / . (or ←/→) = slower / faster, − / = = font, Home = back to top, / = search.
+- **Search** (under the Play button): type a word or phrase and press Enter (Shift+Enter goes back). The iPad jumps so that line sits on the eye line, and the match is highlighted in the preview.
 
 ## Files
 
