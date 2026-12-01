@@ -143,6 +143,7 @@ async function p2pHost(on) {
   on.message('state', hub.publicState());
 
   let signal = 'Connecting…';
+  let idTaken = false;
   const report = () => {
     const d = openConns().length, r = relayOnly();
     const { screens, controllers } = tally();
@@ -162,7 +163,7 @@ async function p2pHost(on) {
   async function startPeer() {
     try { await loadPeerJS(); } catch { signal = 'no internet — retrying…'; report(); return; }
     peer = new window.Peer(PEER_PREFIX + room, { debug: 1, config: ICE });
-    peer.on('open', () => { signal = 'waiting for controller'; report(); });
+    peer.on('open', () => { idTaken = false; signal = 'waiting for controller'; report(); });
     peer.on('connection', (conn) => {
       conns.add(conn);
       conn.on('open', () => {
@@ -176,7 +177,14 @@ async function p2pHost(on) {
       conn.on('error', drop);
     });
     peer.on('error', (err) => {
-      if (err.type === 'unavailable-id') peer.destroy(); // old session still registered; watchdog retries
+      // Another tab or device (or a sleeping old copy of this page) holds this room's id.
+      // Keep retrying, and say so instead of pretending all is well.
+      if (err.type === 'unavailable-id') {
+        peer.destroy();
+        idTaken = true;
+        signal = 'this room is open in another tab — close other Prompter tabs';
+        report();
+      }
     });
   }
   setInterval(() => {
@@ -201,7 +209,7 @@ async function p2pHost(on) {
       else if (!m.direct) relay?.send({ ev: 'state', data: hub.publicState() });
     }
     if (m.kind === 'cmd') hub.command(m.body);
-  }, () => {}, (r) => { relay = r; signal = 'waiting for controller'; report(); });
+  }, () => {}, (r) => { relay = r; if (!idTaken) signal = 'waiting for controller'; report(); });
 
   // Forget relay controllers that stopped saying hello.
   setInterval(() => {
@@ -230,7 +238,10 @@ async function p2pClient(room, on, as = 'controller') {
   let relayHeardAt = 0;   // last message from the iPad via the relay
   let problem = '';
 
-  const direct = () => !!(conn && conn.open);
+  // A direct link only counts once the iPad has actually sent something over it. A link can
+  // "open" to a sleeping copy of the prompter that never answers; trusting it would block the relay.
+  let directHeard = false;
+  const direct = () => !!(conn && conn.open && directHeard);
   const viaRelay = () => !direct() && Date.now() - relayHeardAt < 6000;
 
   function report() {
@@ -263,11 +274,20 @@ async function p2pClient(room, on, as = 'controller') {
     dialedAt = Date.now();
     const c = peer.connect(PEER_PREFIX + room, { reliable: true, serialization: 'json', metadata: { as } });
     conn = c;
-    c.on('open', () => { if (conn === c) { problem = ''; report(); hello(); } });
-    c.on('data', (m) => { if (conn === c && m && m.ev) on.message(m.ev, m.data); });
+    directHeard = false;
+    c.on('open', () => {
+      // The iPad sends the script as soon as the link opens. Silence means a dead copy: drop it.
+      setTimeout(() => { if (conn === c && !directHeard) try { c.close(); } catch {} }, 5000);
+    });
+    c.on('data', (m) => {
+      if (conn !== c || !m || !m.ev) return;
+      if (!directHeard) { directHeard = true; problem = ''; report(); hello(); }
+      on.message(m.ev, m.data);
+    });
     const lost = () => {
       if (conn !== c) return;
       conn = null;
+      directHeard = false;
       hello(true);  // fall back to the relay right away
       report();
       ensurePeer();
