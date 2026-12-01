@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Prompter">
 <title>Prompter</title>
-<link rel="stylesheet" href="text.css?v=6">
+<link rel="stylesheet" href="text.css?v=7">
 <style>
   html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: hidden;
     -webkit-user-select: none; user-select: none; touch-action: none; -webkit-touch-callout: none; }
@@ -101,8 +101,8 @@
 </div>
 
 <script type="module">
-import { renderScript, applyTextStyle, measure, yToAnchor, anchorToY, linePx, targetVelocity, textOffset, colorsFor } from './shared.js?v=6';
-import { connect, normalizeRoom } from './transport.js?v=8';
+import { renderScript, applyTextStyle, measure, yToAnchor, anchorToY, linePx, targetVelocity, textOffset, colorsFor, measureLineBreaks } from './shared.js?v=7';
+import { connect, normalizeRoom } from './transport.js?v=9';
 import { createWakeKeeper } from './wake.js?v=7';
 
 const textEl = document.getElementById('text');
@@ -215,6 +215,7 @@ document.fonts?.ready.then(() => S && relayout());
 
 // Main loop
 let last = performance.now(), lastReport = 0, lastSent = '';
+let lastLayoutKey = '', layoutSince = 0, linesSent = false;
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
@@ -235,9 +236,18 @@ function frame(now) {
     // report position ~10x/sec while moving, 1x/sec when idle
     const anchor = Math.round(yToAnchor(m, y) * 10000) / 10000;
     const key = anchor + '|' + innerWidth + 'x' + innerHeight;
-    if (link && isLead && now - lastReport > (key !== lastSent ? 100 : 1000)) {
+    // When the layout changes (script, font, spacing, screen size, fonts loading), measure this
+    // iPad's exact line breaks once it has settled, and send them so the preview matches.
+    const layoutKey = [scriptText?.length, S.fontSize, S.lineHeight, S.margin, S.align, innerWidth, m.total, textEl.children.length].join('|');
+    if (layoutKey !== lastLayoutKey) { lastLayoutKey = layoutKey; layoutSince = now; linesSent = false; }
+    let lines;
+    if (isLead && !linesSent && scriptText !== null && now - layoutSince > 300) {
+      lines = measureLineBreaks(textEl, S, scriptText, innerWidth);
+      linesSent = true;
+    }
+    if (link && isLead && (lines !== undefined || now - lastReport > (key !== lastSent ? 100 : 1000))) {
       lastReport = now; lastSent = key;
-      link.position({ anchor, vw: innerWidth, vh: innerHeight });
+      link.position(lines !== undefined ? { anchor, vw: innerWidth, vh: innerHeight, lines } : { anchor, vw: innerWidth, vh: innerHeight });
     }
   }
   requestAnimationFrame(frame);

@@ -8,3 +8,4 @@
   -webkit-font-smoothing: antialiased;
 }
 .script p { margin: 0; white-space: pre-wrap; }
+.script .ln { display: block; white-space: pre; }

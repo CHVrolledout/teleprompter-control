@@ -55,6 +55,7 @@ const SETTABLE = {
  */
 export function createHub({ initial = {}, emit, counts, save = () => {} }) {
   const state = { ...DEFAULTS, ...initial, playing: false };
+  let linesSig = JSON.stringify(state.lines ?? null);
 
   let saveTimer = null;
   // Throttled (not debounced): position reports arrive 10x/sec while playing,
@@ -120,6 +121,11 @@ export function createHub({ initial = {}, emit, counts, save = () => {} }) {
     if (p.vw > 0 && p.vh > 0 && (p.vw !== state.viewport.w || p.vh !== state.viewport.h)) {
       state.viewport = { w: Math.round(p.vw), h: Math.round(p.vh) };
       changed();
+    }
+    // The main iPad's exact line breaks, so the controller preview wraps identically.
+    if (p.lines !== undefined && (p.lines === null || typeof p.lines === 'object')) {
+      const sig = JSON.stringify(p.lines);
+      if (sig.length < 400000 && sig !== linesSig) { linesSig = sig; state.lines = p.lines; changed(); }
     }
     emit('pos', { anchor: state.anchor });
     saveSoon();

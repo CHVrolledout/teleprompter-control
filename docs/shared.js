@@ -19,6 +19,84 @@ export function renderScript(el, text) {
   el.replaceChildren(frag);
 }
 
+/* ---------- Exact line matching between the iPad and the controller preview ----------
+   Different browsers measure the same font slightly differently, so a paragraph can wrap
+   onto a different number of lines in the preview than on the iPad, and the same reading
+   position then lands on a different line. The main iPad measures where each of its lines
+   breaks and sends that; the preview lays its text out with exactly those breaks. */
+
+const LAYOUT_KEYS = ['fontSize', 'lineHeight', 'margin', 'align'];
+
+// On the iPad: where each paragraph's lines start (character offsets, first line omitted).
+export function measureLineBreaks(el, s, script, vw) {
+  const lh = linePx(s);
+  const range = document.createRange();
+  const b = {};
+  let count = 0;
+  [...el.children].forEach((p, i) => {
+    const t = p.firstChild;
+    if (!t || t.nodeType !== 3 || t.length < 2) return;
+    const lines = Math.round(p.offsetHeight / lh);
+    if (lines < 2) return;
+    // Which line a character sits on, relative to the paragraph's first character.
+    // (abs() keeps this correct when the text is flipped upside down.)
+    const mid = (j) => {
+      range.setStart(t, j); range.setEnd(t, j + 1);
+      const r = range.getClientRects();
+      const box = r[r.length - 1];
+      return box ? (box.top + box.bottom) / 2 : null;
+    };
+    const first = mid(0);
+    if (first === null) return;
+    const lineOf = (j) => {
+      for (let q = j; q >= 0; q--) { const c = mid(q); if (c !== null) return Math.round(Math.abs(c - first) / lh); }
+      return 0;
+    };
+    const starts = [];
+    let lo = 1;
+    for (let line = 1; line < lines; line++) {
+      let a = lo, z = t.length - 1;               // first character on this line or later
+      if (lineOf(z) < line) break;
+      while (a < z) { const h = (a + z) >> 1; if (lineOf(h) >= line) z = h; else a = h + 1; }
+      starts.push(a); lo = a + 1;
+    }
+    if (starts.length) { b[i] = starts; count += starts.length; }
+  });
+  if (count > 50000) return null;                  // absurdly long script: skip, wrap naturally
+  const out = { vw: Math.round(vw), n: el.children.length, c: script.length, b };
+  for (const k of LAYOUT_KEYS) out[k] = s[k];
+  return out;
+}
+
+// On the controller: is this measurement for exactly what the preview is showing?
+export function lineBreaksFit(lines, s, script) {
+  return !!(lines && script != null && lines.c === script.length &&
+    lines.n === String(script).split(/\r?\n/).length && lines.vw === s.viewport.w &&
+    LAYOUT_KEYS.every((k) => lines[k] === s[k]));
+}
+
+// Render the script with the iPad's line breaks (falls back to normal wrapping).
+export function renderScriptLines(el, text, lines) {
+  if (!lines) return renderScript(el, text);
+  const frag = document.createDocumentFragment();
+  String(text).split(/\r?\n/).forEach((line, i) => {
+    const p = document.createElement('p');
+    const content = line.trim() ? line : ' ';
+    const starts = lines.b[i];
+    if (!starts) p.textContent = content;
+    else {
+      [0, ...starts].forEach((from, j, all) => {
+        const span = document.createElement('span');
+        span.className = 'ln';
+        span.textContent = content.slice(from, all[j + 1]).replace(/\s+$/, '') || ' ';
+        p.appendChild(span);
+      });
+    }
+    frag.appendChild(p);
+  });
+  el.replaceChildren(frag);
+}
+
 export function applyTextStyle(el, s) {
   el.style.fontSize = s.fontSize + 'px';
   el.style.lineHeight = String(s.lineHeight);
